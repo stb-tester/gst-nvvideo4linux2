@@ -881,7 +881,7 @@ gst_v4l2_allocator_alloc_mmap (GstV4l2Allocator * allocator)
       expbuf.plane = i;
       expbuf.flags = O_CLOEXEC | O_RDWR;
 
-      if (v4l2_ioctl (obj->video_fd, VIDIOC_EXPBUF, &expbuf) < 0)
+      if (obj->ioctl (obj->video_fd, VIDIOC_EXPBUF, &expbuf) < 0)
         GST_ERROR_OBJECT (allocator, "expbuf_failed");
 
       if ((!V4L2_TYPE_IS_OUTPUT (obj->type)) &&
@@ -1437,7 +1437,7 @@ gst_v4l2_allocator_dqbuf (GstV4l2Allocator * allocator,
  /* TODO: This could a possible bug in library */
   while (1)
   {
-    if (v4l2_ioctl (obj->video_fd, VIDIOC_DQBUF, &buffer) == 0)
+    if (obj->ioctl (obj->video_fd, VIDIOC_DQBUF, &buffer) == 0)
       break;
     else if (errno == EPIPE)
       goto error;

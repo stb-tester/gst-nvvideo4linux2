@@ -12,21 +12,7 @@
 
 SO_NAME := libgstnvvideo4linux2.so
 
-TARGET_DEVICE = $(shell gcc -dumpmachine | cut -f1 -d -)
-
-NVDS_VERSION:=4.0
-
-ifeq ($(TARGET_DEVICE),aarch64)
-  GST_INSTALL_DIR?=/usr/lib/aarch64-linux-gnu/gstreamer-1.0/
-  LIB_INSTALL_DIR?=/usr/lib/aarch64-linux-gnu/tegra/
-  CFLAGS:=
-  LIBS:= -lnvbuf_utils -lnvbufsurface
-else
-  GST_INSTALL_DIR?=/opt/nvidia/deepstream/deepstream-$(NVDS_VERSION)/lib/gst-plugins/
-  LIB_INSTALL_DIR?=/opt/nvidia/deepstream/deepstream-$(NVDS_VERSION)/lib/
-  CFLAGS:= -DUSE_V4L2_TARGET_NV_CODECSDK=1
-  LIBS:= -lnvbufsurface
-endif
+LIBS:= -lnvbuf_utils -lnvbufsurface
 
 SRCS := $(wildcard *.c)
 
@@ -36,22 +22,28 @@ PKGS := gstreamer-1.0 \
 	gstreamer-base-1.0 \
 	gstreamer-video-1.0 \
 	gstreamer-allocators-1.0 \
-	glib-2.0 \
-	libv4l2
+	glib-2.0
+
+ifeq ($(USE_LIBV4L2),1)
+PKGS += libv4l2
+endif
 
 OBJS := $(SRCS:.c=.o)
 
 CFLAGS += -fPIC \
 	-DEXPLICITLY_ADDED=1 \
         -DGETTEXT_PACKAGE=1 \
-        -DHAVE_LIBV4L2=1 \
         -DUSE_V4L2_TARGET_NV=1
 
-CFLAGS += `pkg-config --cflags $(PKGS)`
+ifeq ($(USE_LIBV4L2),1)
+CFLAGS += -DHAVE_LIBV4L2=1
+endif
 
-LDFLAGS = -Wl,--no-undefined -L$(LIB_INSTALL_DIR) -Wl,-rpath,$(LIB_INSTALL_DIR)
+CFLAGS += $(shell pkg-config --cflags $(PKGS))
 
-LIBS += `pkg-config --libs $(PKGS)`
+LDFLAGS += -Wl,--no-undefined
+
+LIBS += $(shell pkg-config --libs $(PKGS))
 
 all: $(SO_NAME)
 
@@ -63,7 +55,8 @@ $(SO_NAME): $(OBJS)
 
 .PHONY: install
 install: $(SO_NAME)
-	cp -vp $(SO_NAME) $(GST_INSTALL_DIR)
+	install -d $(DESTDIR)$(libdir)/gstreamer-1.0
+	install -m 0644 $(SO_NAME) $(DESTDIR)$(libdir)/gstreamer-1.0/
 
 .PHONY: clean
 clean:
