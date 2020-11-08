@@ -639,7 +639,7 @@ gst_v4l2_video_dec_start (GstVideoDecoder * decoder)
   gst_v4l2_object_unlock (self->v4l2output);
   g_atomic_int_set (&self->active, TRUE);
   self->output_flow = GST_FLOW_OK;
-#if USE_V4L2_TARGET_NV
+#ifdef USE_V4L2_TARGET_NV
   self->decoded_picture_cnt = 0;
 #endif
 
@@ -1236,7 +1236,7 @@ gst_v4l2_video_dec_loop (GstVideoDecoder * decoder)
       gst_caps_unref(reference);
     }
 
-#if USE_V4L2_TARGET_NV
+#ifdef USE_V4L2_TARGET_NV
 
     if (!gst_buffer_copy_into (frame->output_buffer, frame->input_buffer,
           (GstBufferCopyFlags)GST_BUFFER_COPY_METADATA, 0, -1)) {
