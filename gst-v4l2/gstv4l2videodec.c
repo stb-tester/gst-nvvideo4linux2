@@ -749,14 +749,16 @@ gst_v4l2_video_dec_set_format (GstVideoDecoder * decoder,
 #ifdef USE_V4L2_TARGET_NV
     if (self->is_drc == TRUE)
     {
-        g_mutex_lock (&self->v4l2capture->cplane_stopped_lock);
-        while (self->v4l2capture->capture_plane_stopped != TRUE)
-        {
-            g_cond_wait (&self->v4l2capture->cplane_stopped_cond,
-                    &self->v4l2capture->cplane_stopped_lock);
+      if (self->v4l2capture->pool ) {
+          g_mutex_lock (&self->v4l2capture->cplane_stopped_lock);
+          while (self->v4l2capture->capture_plane_stopped != TRUE)
+          {
+              g_cond_wait (&self->v4l2capture->cplane_stopped_cond,
+                      &self->v4l2capture->cplane_stopped_lock);
+          }
+          self->v4l2capture->capture_plane_stopped = FALSE;
+          g_mutex_unlock (&self->v4l2capture->cplane_stopped_lock);
         }
-        self->v4l2capture->capture_plane_stopped = FALSE;
-        g_mutex_unlock (&self->v4l2capture->cplane_stopped_lock);
         gst_v4l2_object_close (self->v4l2output);
         gst_v4l2_object_close (self->v4l2capture);
         gst_v4l2_object_open (self->v4l2output);
