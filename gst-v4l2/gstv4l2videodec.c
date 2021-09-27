@@ -776,8 +776,10 @@ gst_v4l2_video_dec_set_format (GstVideoDecoder * decoder,
 
   if (ret)
     self->input_state = gst_video_codec_state_ref (state);
-  else
+  else {
     gst_v4l2_error (self, &error);
+    return FALSE;
+  }
 
 #ifdef USE_V4L2_TARGET_NV
   {

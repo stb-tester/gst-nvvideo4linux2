@@ -3746,6 +3746,13 @@ gst_v4l2_object_set_format_full (GstV4l2Object * v4l2object, GstCaps * caps,
       (v4l2object->open_mjpeg_block == TRUE) &&
       (g_str_equal(gst_structure_get_name(gst_caps_get_structure (caps, 0)), "image/jpeg")))
     format.fmt.pix_mp.pixelformat = pixelformat = V4L2_PIX_FMT_MJPEG;
+  else if ((!strcmp (v4l2object->videodev, V4L2_DEVICE_PATH_NVDEC)) &&
+           V4L2_TYPE_IS_OUTPUT (v4l2object->type) &&
+           (width == 0 || height == 0)) {
+    GST_WARNING_OBJECT (v4l2object->dbg_obj,
+                        "Invalid caps: %s", gst_caps_to_string(caps));
+    goto invalid_caps;
+  }
 #endif
 
   if (try_only) {
