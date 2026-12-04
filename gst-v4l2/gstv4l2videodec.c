@@ -1319,6 +1319,64 @@ gst_v4l2_video_remove_padding (GstCapsFeatures * features,
   return TRUE;
 }
 
+#ifdef USE_V4L2_TARGET_NV
+enum JpegMarker
+{
+  JPEG_MARKER_SOF0 = 0xc0, JPEG_MARKER_SOF1, JPEG_MARKER_SOF2, JPEG_MARKER_SOF3,
+  JPEG_MARKER_DHT,
+  JPEG_MARKER_SOF5, JPEG_MARKER_SOF6, JPEG_MARKER_SOF7,
+  JPEG_MARKER_JPG,
+  JPEG_MARKER_SOF9, JPEG_MARKER_SOF10, JPEG_MARKER_SOF11,
+  JPEG_MARKER_DAC,
+  JPEG_MARKER_SOF13, JPEG_MARKER_SOF14, JPEG_MARKER_SOF15,
+  JPEG_MARKER_SOI = 0xd8,
+  JPEG_MARKER_SOS = 0xda,
+  JPEG_MARKER_FILL = 0xff,
+};
+
+/* A JPEG's components' sampling factors (its chroma subsampling), from its
+ * SOF segment, or 0 if it doesn't have one. */
+static guint32
+jpeg_sampling (GstBuffer * buffer)
+{
+  GstMapInfo map;
+  const guint8 *d;
+  gsize i = 2;
+  guint32 out = 0;
+
+  if (!gst_buffer_map (buffer, &map, GST_MAP_READ))
+    return 0;
+  d = map.data;
+  if (map.size < 4 || d[0] != 0xff || d[1] != JPEG_MARKER_SOI)
+    goto done;
+  while (i + 4 <= map.size && d[i] == 0xff) {
+    guint c;
+    switch (d[i + 1]) {
+      case JPEG_MARKER_FILL:
+        i++;
+        continue;
+      case JPEG_MARKER_SOF0: case JPEG_MARKER_SOF1: case JPEG_MARKER_SOF2:
+      case JPEG_MARKER_SOF3: case JPEG_MARKER_SOF5: case JPEG_MARKER_SOF6:
+      case JPEG_MARKER_SOF7: case JPEG_MARKER_SOF9: case JPEG_MARKER_SOF10:
+      case JPEG_MARKER_SOF11: case JPEG_MARKER_SOF13: case JPEG_MARKER_SOF14:
+      case JPEG_MARKER_SOF15:
+        /* Length, precision, height, width, number of components, then for
+         * each its id, sampling factors and quantization table: */
+        for (c = 0; i + 9 < map.size && c < d[i + 9] && c < 4 &&
+            i + 11 + 3 * c < map.size; c++)
+          out = out << 8 | d[i + 11 + 3 * c];
+        goto done;
+      case JPEG_MARKER_SOS:     /* The entropy-coded data follows */
+        goto done;
+    }
+    i += 2 + GST_READ_UINT16_BE (d + i + 2);
+  }
+done:
+  gst_buffer_unmap (buffer, &map);
+  return out;
+}
+#endif
+
 static GstFlowReturn
 gst_v4l2_video_dec_handle_frame (GstVideoDecoder * decoder,
     GstVideoCodecFrame * frame)
@@ -1357,6 +1415,29 @@ gst_v4l2_video_dec_handle_frame (GstVideoDecoder * decoder,
 
   if (G_UNLIKELY (!g_atomic_int_get (&self->active)))
     goto flushing;
+
+#ifdef USE_V4L2_TARGET_NV
+  /* Some cameras switch their JPEGs' chroma subsampling mid-stream (e.g. the
+   * Elgato Facecam Neo as it's zoomed), which the decoder doesn't cope with:
+   * its capture buffers are for the first frame's.  So start afresh, as on
+   * new caps. */
+  if (self->input_state && gst_structure_has_name (
+          gst_caps_get_structure (self->input_state->caps, 0), "image/jpeg")) {
+    guint32 sampling = jpeg_sampling (frame->input_buffer);
+    if (sampling && self->jpeg_sampling && sampling != self->jpeg_sampling) {
+      GstVideoCodecState *state = gst_video_codec_state_ref (self->input_state);
+      gboolean ok;
+      GST_INFO_OBJECT (self, "JPEG sampling factors changed from %06x to %06x",
+          self->jpeg_sampling, sampling);
+      ok = gst_v4l2_video_dec_set_format (decoder, state);
+      gst_video_codec_state_unref (state);
+      if (!ok)
+        goto not_negotiated;
+    }
+    if (sampling)
+      self->jpeg_sampling = sampling;
+  }
+#endif
 
   if (G_UNLIKELY (!GST_V4L2_IS_ACTIVE (self->v4l2output))) {
     if (!self->input_state)

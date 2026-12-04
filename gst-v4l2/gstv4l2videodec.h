@@ -77,6 +77,8 @@ struct _GstV4l2VideoDec
   gboolean nvbuf_api_version_new;
   guint32 num_extra_surfaces;
   gboolean is_drc;
+  /* See jpeg_sampling(): */
+  guint32 jpeg_sampling;
   gboolean disable_dpb;
   gboolean enable_full_frame;
   gboolean enable_frame_type_reporting;
