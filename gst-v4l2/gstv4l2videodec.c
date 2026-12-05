@@ -1381,6 +1381,30 @@ done:
   gst_buffer_unmap (buffer, &map);
   return out;
 }
+
+/* The format that the decoder decodes a JPEG with these sampling factors
+ * (from jpeg_sampling) to.  It doesn't say: G_FMT reports NV12 for 4:2:0, but
+ * the buffers are planar. */
+static GstVideoFormat
+jpeg_format (guint32 sampling, GstVideoFormat fallback)
+{
+  if (sampling <= 0xff)
+    return sampling ? GST_VIDEO_FORMAT_GRAY8 : fallback;
+  if ((sampling & 0xffff) != 0x1111)
+    return fallback;
+  switch (sampling >> 16) {
+    case 0x22:
+      return GST_VIDEO_FORMAT_I420;
+    case 0x21:
+      return GST_VIDEO_FORMAT_Y42B;
+    case 0x11:
+      return GST_VIDEO_FORMAT_Y444;
+    case 0x41:
+      return GST_VIDEO_FORMAT_Y41B;
+    default:
+      return fallback;
+  }
+}
 #endif
 
 static GstFlowReturn
@@ -1606,15 +1630,30 @@ gst_v4l2_video_dec_handle_frame (GstVideoDecoder * decoder,
 #endif
     gst_caps_unref (caps);
 
-    output_state = gst_video_decoder_set_output_state (decoder,
-        info.finfo->format, info.width, info.height, self->input_state);
-
 #ifdef USE_V4L2_TARGET_NV
+    if (gst_structure_has_name (
+            gst_caps_get_structure (self->input_state->caps, 0),
+            "image/jpeg")) {
+      GstVideoFormat format =
+          jpeg_format (self->jpeg_sampling, GST_VIDEO_INFO_FORMAT (&info));
+      output_state = gst_video_decoder_set_output_state (decoder, format,
+          info.width, info.height, self->input_state);
+      /* JFIF's YCbCr is full-range BT.601: */
+      gst_video_colorimetry_from_string (&output_state->info.colorimetry,
+          "1:4:0:0");
+    } else {
+      output_state = gst_video_decoder_set_output_state (decoder,
+          info.finfo->format, info.width, info.height, self->input_state);
+    }
+
     if (output_state->caps)
         gst_caps_unref (output_state->caps);
     output_state->caps = gst_video_info_to_caps (&output_state->info);
     GstCapsFeatures *features = gst_caps_features_new ("memory:NVMM", NULL);
     gst_caps_set_features (output_state->caps, 0, features);
+#else
+    output_state = gst_video_decoder_set_output_state (decoder,
+        info.finfo->format, info.width, info.height, self->input_state);
 #endif
     /* Copy the rest of the information, there might be more in the future */
     output_state->info.interlace_mode = info.interlace_mode;
